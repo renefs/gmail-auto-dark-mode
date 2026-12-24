@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.10] - 2026-12-24
+
+### Fixed
+- Opted Gmail and embedded subframes out of Chrome's Auto Dark Mode (`chrome://flags/#enable-force-dark`) via `color-scheme: only light` and `<meta name="color-scheme" content="only light">` to prevent double-inversion.
+- Cleaned up injected subframe styles and color-scheme meta tags when switching back to light mode.
+
+### Changed
+- Added a Compatibility section to `README.md` covering Gmail's built-in theme, other dark mode extensions, and Chrome's Force Dark flag.
+
 ## [1.0.9] - 2026-09-16
 
 ### Fixed
