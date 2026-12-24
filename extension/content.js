@@ -102,6 +102,17 @@
    * is reused everywhere instead of being copied into each style tag.
    */
   const COUNTER_INVERT_CSS = `
+    /* "only light" on purpose, not "dark" or bare "light". The top frame's page-wide
+       invert is the only source of darkness. Declaring "dark" makes Gmail's Material
+       components render themselves dark (double-inverting disabled buttons, scrollbars,
+       and form controls), and bare "light" still allows Chrome's Auto Dark Mode
+       (chrome://flags/#enable-force-dark) to darken Gmail and its subframes before our
+       filter runs, causing a double-inversion. Applying "only light" to :root and *
+       keeps native UI, light-dark() values, and Blink Auto Dark Mode light across both
+       the top frame and embedded subframes. */
+    :root, * {
+      color-scheme: only light !important;
+    }
     /* Counter-invert media and background images so they keep their true colors.
        Matches <img>/<video>/<canvas>/<svg>, elements with an inline background image,
        and anything we tag with .auto-dark-counter-invert at runtime.
@@ -131,14 +142,6 @@
    * Subframes use COUNTER_INVERT_CSS alone, since the top frame already inverts them.
    */
   const TOP_FRAME_CSS = `
-    :root {
-      /* Light on purpose, not dark. The page-wide invert below is the only source of
-         darkness. Declaring dark makes Gmail's Material components render themselves dark,
-         and the filter then inverts that a second time. Disabled buttons come out as light
-         blocks on a dark page and their label drops to 1.29:1, against 1.98:1 with light.
-         Scrollbars and native form controls behave the same way. */
-      color-scheme: light !important;
-    }
     html {
       /* Softer dark: high brightness lifts blacks to grays, lower contrast reduces the "void" feel. */
       filter: invert(1) hue-rotate(180deg) brightness(1.2) contrast(0.85) saturate(1.1) !important;
@@ -335,6 +338,27 @@
     });
   };
 
+  const COLOR_SCHEME_META_ID = 'auto-dark-gmail-color-scheme';
+
+  const ensureColorSchemeMeta = (doc = document) => {
+    if (!doc.head) return;
+    let meta = doc.getElementById(COLOR_SCHEME_META_ID);
+    if (!meta) {
+      meta = doc.createElement('meta');
+      meta.id = COLOR_SCHEME_META_ID;
+      meta.name = 'color-scheme';
+      meta.content = 'only light';
+      doc.head.prepend(meta);
+    } else if (meta.parentNode !== doc.head) {
+      doc.head.prepend(meta);
+    }
+  };
+
+  const removeColorSchemeMeta = (doc = document) => {
+    const meta = doc.getElementById(COLOR_SCHEME_META_ID);
+    if (meta) meta.remove();
+  };
+
   /**
    * Finds all same-origin subframes and injects the counter-inversion styles
    * directly into their documents. This bypasses Chrome content script injection
@@ -344,8 +368,9 @@
     const iframes = document.querySelectorAll('iframe');
     iframes.forEach(iframe => {
       try {
-        const doc = iframe.contentDocument || iframe.contentWindow.document;
+        const doc = iframe.contentDocument || iframe.contentWindow?.document;
         if (doc) {
+          ensureColorSchemeMeta(doc);
           const styleTag = doc.getElementById('auto-dark-gmail-styles-subframe');
           if (!styleTag) {
             const newStyleTag = doc.createElement('style');
@@ -363,18 +388,37 @@
     });
   };
 
+  const removeStylesFromSubframes = () => {
+    const iframes = document.querySelectorAll('iframe');
+    iframes.forEach(iframe => {
+      try {
+        const doc = iframe.contentDocument || iframe.contentWindow?.document;
+        if (doc) {
+          const styleTag = doc.getElementById('auto-dark-gmail-styles-subframe');
+          if (styleTag) styleTag.remove();
+          removeColorSchemeMeta(doc);
+        }
+      } catch (e) {
+        // Ignore cross-origin access errors
+      }
+    });
+  };
+
   const applyTheme = () => {
     const styleTag = document.getElementById('auto-dark-gmail-styles');
 
     // Dark mode off: tear down our style tag (if any) and stop.
     if (!isDarkActive()) {
       if (styleTag) styleTag.remove();
+      removeColorSchemeMeta();
+      if (isTopFrame) removeStylesFromSubframes();
       return;
     }
 
-    // Dark mode on: make sure our style tag exists. The top frame gets the full
-    // stylesheet; subframes get COUNTER_INVERT_CSS only, since the top frame is
-    // already inverting the whole iframe for them.
+    // Dark mode on: make sure our style tag and color-scheme meta tag exist.
+    // The top frame gets the full stylesheet; subframes get COUNTER_INVERT_CSS only,
+    // since the top frame is already inverting the whole iframe for them.
+    ensureColorSchemeMeta();
     if (!styleTag) {
       const newStyleTag = document.createElement('style');
       newStyleTag.id = 'auto-dark-gmail-styles';
@@ -450,7 +494,13 @@
   // Debouncing avoids excessive calls caused by Gmail's frequent DOM mutations.
   let debounceTimer;
   const observer = new MutationObserver(() => {
-    if (document.getElementById('auto-dark-gmail-styles')) return;
+    if (!isDarkActive()) return;
+    if (
+      document.getElementById('auto-dark-gmail-styles') &&
+      (!document.head || document.getElementById(COLOR_SCHEME_META_ID))
+    ) {
+      return;
+    }
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(applyTheme, 50);
   });

@@ -51,6 +51,12 @@ The extension activates automatically once your system is in dark mode.
 gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
 ```
 
+## Compatibility
+
+- **Gmail theme:** Set Gmail's own theme to **Default** (Settings -> Theme -> Default). Enabling Gmail's built-in Dark theme alongside this extension causes double-inversion (bright white UI with black message areas). Chrome's standard dark appearance (`chrome://settings/appearance`) works normally with Gmail set to Default.
+- **Other dark mode extensions:** If you use another dark mode extension (for example, Dark Reader) for other websites, exclude `mail.google.com` in that extension's site list so both do not invert Gmail at the same time.
+- **Chrome Auto Dark Mode flag:** The extension sets `color-scheme: only light` to opt Gmail out of Chrome's experimental **Auto Dark Mode for Web Contents** flag (`chrome://flags/#enable-force-dark`). If an aggressive flag variant still overrides that opt-out, set the flag back to **Default**.
+
 ## Privacy
 
 ![Private by design](store-assets/png/gmail-private-by-design.png)
